@@ -4,7 +4,7 @@
 <title>Patta Palace – 15 Card Games</title>
 <meta name="claude:search" content="A collection of fifteen card games on a green felt table: an original colour-matching shedding game, Crazy Eights, Blackjack, Teen Patti, Go Fish, War, Memory Match, Higher or Lower, Snap, Bluff, Chor Police, Nilaam, Chaat Stall, Bhaar and Pyramid solitaire. Tap a tile to play against computer opponents. Works on phones and desktops.">
 <script>/* To switch on online rooms outside claude.ai, paste your Supabase project URL and anon (public) key here. */
-window.PP_CONFIG={supabaseUrl:'',supabaseKey:''};</script>
+window.PP_CONFIG={supabaseUrl:'https://jcviradhomliaajflnba.supabase.co',supabaseKey:'sb_publishable_PvaSnKQUz4yMFXauNySLrQ_mTw2JNnf'};</script>
 <style>
 :root{--gold:#f2c14e;--paper:#fffdf6}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -253,7 +253,7 @@ function rrMenu(){const g=begin('Rang Rush');
 const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');
 const netKind=()=>{const c=window.PP_CONFIG||{};if(c.supabaseUrl&&c.supabaseKey)return'sb';if(window.claude&&claude.use)return'claude';return null};
 let SB=null;
-async function sbClient(){if(SB)return SB;const c=window.PP_CONFIG;if(!window.supabase)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';s.onload=res;s.onerror=()=>rej(new Error('Could not load the Supabase library'));document.head.append(s)});
+async function sbClient(){if(SB)return SB;const c=window.PP_CONFIG;if(!window.supabase)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js';s.onload=res;s.onerror=()=>rej(new Error('Could not load the Supabase library'));document.head.append(s)});
  return SB=supabase.createClient(c.supabaseUrl,c.supabaseKey,{realtime:{params:{eventsPerSecond:20}}})}
 function sbChan(sb,name,handlers){return new Promise((res,rej)=>{const ch=sb.channel(name,{config:{broadcast:{self:false,ack:false}}});for(const ev in handlers)ch.on('broadcast',{event:ev},handlers[ev]);let done=false;
  const t=setTimeout(()=>{if(!done){done=true;rej(new Error('Connection timed out'))}},10000);
