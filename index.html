@@ -457,6 +457,96 @@ const CP={id:'cp',name:'Chor Police',title:'Chor Police',n:4,menu:()=>GAMES[10][
  prompt:v=>'You are the Mantri! The Raja orders you to find the Chor. Who is it?',promptAll:v=>v.phase==='result'?v.log:v.cur===v.seat?CP.prompt(v):`${v.names[v.cur]} (Mantri) must find the Chor…`,
  overText:(v,seat)=>{const m=Math.max(...v.scores);return v.winner===seat?`You win with ${m}!`:`${v.names[v.winner]} wins with ${m}`}};
 
+
+/* ---- Nilaam engine (sealed bids; bids are placed one after another but stay hidden) ---- */
+const NLS=(s,j)=>`<div class="seat ${s.cur===j&&s.phase==='bid'?'on':''}"><b>${esc(s.names[j])}</b><br>${s.sc[j]} pts${s.phase==='bid'&&s.bids[j]!=null?' · bid in ✓':''}</div>`;
+function nlLot(s){s.prize=s.prizes[s.lot]+s.carry;s.bids=Array(s.n).fill(null);s.phase='bid';s.cur=0;s.res=null}
+const NL={id:'nl',name:'Nilaam',title:'Nilaam',n:4,menu:()=>GAMES[11][4](),
+ init(n){const s={n,prizes:shuffle([1,2,3,4,5,6,7,8,9,10]),rem:Array.from({length:n},()=>[1,2,3,4,5,6,7,8,9,10]),sc:Array(n).fill(0),carry:0,lot:0,winner:-1,log:''};nlLot(s);return s},
+ apply(s,p,a){if(s.winner>=0||s.phase!=='bid'||p!==s.cur||!a)return null;const v=a.bid,i=s.rem[p].indexOf(v);if(i<0)return null;s.rem[p].splice(i,1);s.bids[p]=v;
+  const nx=s.bids.findIndex(b=>b==null);if(nx>=0){s.cur=nx;return'has placed a secret bid'}
+  const mx=Math.max(...s.bids),w=s.bids.filter(b=>b===mx).length===1?s.bids.indexOf(mx):-1;if(w>=0){s.sc[w]+=s.prize;s.carry=0}else s.carry=s.prize;
+  s.phase='result';s.res={bids:s.bids.slice(),w,prize:s.prize};s.log=w>=0?`${s.names[w]} wins the lot (+${s.prize})!`:'Tie at the top – the lot carries over!';return'places the last bid'},
+ hold:s=>s.phase==='result'?3800:0,
+ advance(s){if(s.lot>=9){const m=Math.max(...s.sc);s.winner=s.sc.indexOf(m)}else{s.lot++;nlLot(s)}},
+ bot(s,p){const r=s.rem[p].slice().sort((a,b)=>a-b),pr=s.prizes.slice(s.lot).sort((a,b)=>a-b),rank=pr.indexOf(s.prizes[s.lot])/Math.max(1,pr.length-1);let idx=Math.round(rank*(r.length-1)+(Math.random()*2-1));idx=Math.max(0,Math.min(r.length-1,idx));return{bid:r[idx]}},
+ view:(s,me,names)=>{s.names=names;return{n:s.n,names,cur:s.cur,phase:s.phase,sc:s.sc,lot:s.lot,prize:s.prize,carry:s.carry,rem:s.rem[me],bidded:s.bids.map(b=>b!=null),res:s.phase==='result'?s.res:null,winner:s.winner,log:s.log,counts:s.sc}},
+ show(v,io){TABLE.me=v.seat;$('#info').textContent=`Lot ${v.lot+1}/10`;$('#acts').style.minHeight='112px';$('#acts').dataset.mh=112;
+  fill('#seats',v.names.map((n,j)=>`<div class="seat ${v.cur===j&&v.phase==='bid'?'on':''}"><b>${esc(n)}</b><br>${v.sc[j]} pts${v.phase==='bid'&&v.bidded[j]?' · bid in ✓':''}</div>`));
+  fill('#center',R({c:'O',v:''+v.prize},{cls:'big'}),v.res?v.res.bids.map((b,j)=>`<div style="text-align:center"><b>${esc(v.names[j])}</b><br><span style="font-size:30px">${b}</span></div>`):`<div>Lot worth <b>${v.prize}</b>${v.carry?` (incl. ${v.carry} carried over)`:''}<br>Highest unique bid takes it; a tie carries it forward.</div>`);fill('#hand');
+  fill('#acts',v.phase==='bid'&&v.cur===v.seat?v.rem.map(b=>nbtn(b,()=>{fill('#acts');io.act({bid:b})})):'')},
+ prompt:v=>'Pick your secret bid (each number is used once)',
+ promptAll:v=>v.phase==='result'?v.log:v.cur===v.seat?NL.prompt(v):`${v.names[v.cur]} is choosing a bid…`,
+ overText:(v,seat)=>{const m=Math.max(...v.sc);return v.winner===seat?`You win with ${m}!`:`${v.names[v.winner]} wins with ${m}`}};
+
+/* ---- Chaat Stall engine ---- */
+const CSN=['🥟','🍢','🌶️','🍋','🥭','🍨'],CSV=[2,3,4,5,6,7];
+function csStall(s){const dk=[];for(let t=0;t<6;t++)for(let i=0;i<5;i++)dk.push(t);s.dk=shuffle(dk);s.plate=[];s.phase='play';s.bust=false}
+const csTotal=pl=>pl.reduce((a,t)=>a+CSV[t],0);
+const CS={id:'cs',name:'Chaat Stall',title:'Chaat Stall',n:4,menu:()=>GAMES[12][4](),
+ init(n){const s={n,sc:Array(n).fill(0),round:1,cur:0,winner:-1,log:''};csStall(s);return s},
+ apply(s,p,a){if(s.winner>=0||s.phase!=='play'||p!==s.cur||!a)return null;
+  if(a.serve){if(!s.plate.length)return null;const t=csTotal(s.plate);s.sc[p]+=t;s.phase='result';s.log=`serves for +${t}`;return s.log}
+  if(a.draw){const t=s.dk.pop();if(s.plate.includes(t)){s.plate.push(t);s.bust=true;s.phase='result';return s.log=`drew a second ${CSN[t]} – bust, plate lost!`}s.plate.push(t);return s.log=`drew ${CSN[t]}`}return null},
+ hold:s=>s.phase==='result'?2600:0,
+ advance(s){s.cur=(s.cur+1)%s.n;if(s.cur===0)s.round++;if(s.round>4){const m=Math.max(...s.sc);s.winner=s.sc.indexOf(m)}else csStall(s)},
+ bot(s,p){const total=csTotal(s.plate);return s.plate.length&&(total>=11+Math.random()*6||s.plate.length>=5)?{serve:1}:{draw:1}},
+ view:(s,me,names)=>({n:s.n,names,cur:s.cur,phase:s.phase,sc:s.sc,round:s.round,plate:s.plate,bust:s.bust,winner:s.winner,log:s.log,counts:s.sc}),
+ show(v,io){TABLE.me=v.seat;$('#info').textContent=`Round ${Math.min(v.round,4)}/4`;fill('#seats',v.names.map((n,j)=>`<div class="seat ${v.cur===j?'on':''}"><b>${esc(n)}</b><br>${v.sc[j]} pts</div>`));
+  const total=csTotal(v.plate);fill('#center',v.plate.map(t=>plainCard(`<i>${CSN[t]}</i><b>${CSV[t]}</b>`,{cls:'big'})),`<div style="text-align:center">${esc(v.names[v.cur])}'s plate<br><b style="font-size:26px">${total}</b>${v.bust?'<br><b style="color:#f66">🔥 SPICY BUST</b>':''}</div>`);fill('#hand');
+  fill('#acts',v.phase==='play'&&v.cur===v.seat?[btn('Draw 🍽️',()=>{fill('#acts');io.act({draw:1})}),v.plate.length?btn(`Serve (+${total})`,()=>{fill('#acts');io.act({serve:1})},1):null]:'')},
+ prompt:v=>v.plate.length?'Draw again, or serve to bank it. A repeated snack = spicy bust, you lose the plate!':'Draw your first snack',
+ promptAll:v=>v.phase==='result'?`${v.names[v.cur]} ${v.log}`:v.cur===v.seat?CS.prompt(v):`${v.names[v.cur]} is at the stall…`,
+ overText:(v,seat)=>{const m=Math.max(...v.sc);return v.winner===seat?`You win with ${m}!`:`${v.names[v.winner]} wins with ${m}`}};
+
+/* ---- Bhaar engine ---- */
+const BHL=33,bhBuild=()=>{const d=[];for(let v=1;v<=9;v++)for(let i=0;i<4;i++)d.push(''+v);for(let i=0;i<4;i++)d.push('−6');d.push('⟲','⟲');return shuffle(d)};
+const bhLegal=(total,c)=>c==='⟲'||c==='−6'||total+(+c)<=BHL,bhAfter=(total,c)=>c==='⟲'?0:Math.max(0,total+(c==='−6'?-6:+c));
+function bhFill(s,p){while(s.H[p].length<5){if(!s.dk.length)s.dk=bhBuild();s.H[p].push({id:s.nid++,v:s.dk.pop()})}}
+function bhNext(s,p){for(let k=1;k<=s.n;k++){const q=(p+k)%s.n;if(s.lives[q]>0)return q}return p}
+const BH={id:'bh',name:'Bhaar',title:'Bhaar – the load',n:4,menu:()=>GAMES[13][4](),
+ init(n){const s={n,dk:bhBuild(),nid:0,total:0,cur:0,H:Array.from({length:n},()=>[]),lives:Array(n).fill(3),winner:-1,log:''};for(let p=0;p<n;p++)bhFill(s,p);return s},
+ apply(s,p,a){if(s.winner>=0||p!==s.cur||!a)return null;let m;
+  if(a.lose){if(s.H[p].some(c=>bhLegal(s.total,c.v)))return null;s.lives[p]--;s.total=0;s.H[p].splice(0,1);bhFill(s,p);m='broke the load! ❤️ lost'}
+  else{const i=s.H[p].findIndex(c=>c.id===a.play);if(i<0||!bhLegal(s.total,s.H[p][i].v))return null;const c=s.H[p][i];s.H[p].splice(i,1);s.total=bhAfter(s.total,c.v);bhFill(s,p);m=`played ${c.v} → load ${s.total}`}
+  const alive=s.lives.map((l,i)=>l>0?i:-1).filter(i=>i>=0);if(alive.length===1)s.winner=alive[0];else s.cur=bhNext(s,p);return s.log=m},
+ bot(s,p){const L=s.H[p].filter(c=>bhLegal(s.total,c.v));if(!L.length)return{lose:1};const c=Math.random()<.65?L.slice().sort((a,b)=>Math.abs(BHL-bhAfter(s.total,a.v))-Math.abs(BHL-bhAfter(s.total,b.v)))[0]:L[Math.random()*L.length|0];return{play:c.id}},
+ view:(s,me,names)=>({n:s.n,names,cur:s.cur,total:s.total,lives:s.lives,hand:s.H[me],winner:s.winner,log:s.log,counts:s.lives}),
+ show(v,io){TABLE.me=v.seat;const mine=v.cur===v.seat;fill('#seats',v.names.map((n,j)=>`<div class="seat ${v.cur===j?'on':''}"><b>${esc(n)}</b><br>${'❤️'.repeat(v.lives[j])||'☠️'}</div>`));
+  fill('#center',`<div style="text-align:center">Load<br><b style="font-size:54px">${v.total}</b><br>limit ${BHL}</div>`);
+  fill('#hand',v.hand.map(c=>{const ok=mine&&bhLegal(v.total,c.v);return R({c:/\d/.test(c.v)?'T':'P',v:c.v,id:c.id},{cls:mine&&!ok?'dim':'',on:ok?()=>io.act({play:c.id}):null})}));
+  fill('#acts',mine&&!v.hand.some(c=>bhLegal(v.total,c.v))?btn('Lose a life, reset load',()=>{fill('#acts');io.act({lose:1})}):'')},
+ prompt:v=>v.hand.some(c=>bhLegal(v.total,c.v))?`Play a card (load ${v.total}, limit ${BHL})`:`Every card would break ${BHL}!`};
+
+/* ---- Teen Patti engine (pretend chips only, 5 rounds) ---- */
+function tpDeal(s){s.chips=s.chips.map(c=>c<10?500:c);const dk=deck52();s.H=[];for(let p=0;p<s.n;p++)s.H.push([dk.pop(),dk.pop(),dk.pop()]);dk.length=0;s.S=s.H.map(tpScore);s.alive=[...Array(s.n).keys()];s.pot=0;s.stake=10;s.acts=0;s.cur=(s.rnd-1)%s.n;s.phase='bet';s.res=null;s.alive.forEach(p=>tpPay(s,p,10))}
+function tpPay(s,p,n){n=Math.min(n,s.chips[p]);s.chips[p]-=n;s.pot+=n}
+function tpNxt(s,p){for(let k=1;k<=s.n;k++){const q=(p+k)%s.n;if(s.alive.includes(q))return q}return p}
+function tpFinish(s,w,show){s.chips[w]+=s.pot;s.res={w,pot:s.pot,show,reveal:s.alive.map(p=>({p,cards:s.H[p],name:tpName(s.S[p])}))};s.phase='result';s.log=`${s.names[w]} wins ${s.pot}!`}
+function tpShow(s,p){const q=s.alive.find(x=>x!==p);tpPay(s,p,s.stake);const d=tpCmp(s.S[p],s.S[q]);tpFinish(s,d>0?p:q,1)}
+function tpAdv(s){if(s.alive.length===1){tpFinish(s,s.alive[0],0);return}const two=s.alive.length===2;if(s.acts>40||s.stake>=320&&two)tpShow(s,s.cur)}
+const TP={id:'tp',name:'Teen Patti',title:'Teen Patti (3-card)',n:4,menu:()=>GAMES[3][4](),
+ init(n){const s={n,chips:Array(n).fill(1000),rnd:1,winner:-1,log:'',names:Array.from({length:n},(_,i)=>'Player '+(i+1))};tpDeal(s);return s},
+ apply(s,p,a){if(s.winner>=0||s.phase!=='bet'||p!==s.cur||!a)return null;const two=s.alive.length===2,k=a.a;let m;
+  if(k==='p'){s.alive=s.alive.filter(x=>x!==p);m='packs';s.acts++;s.cur=tpNxt(s,p);s.cur=s.alive.includes(s.cur)?s.cur:s.alive[0];s.log=m;tpAdv(s);return m}
+  if(k==='s'){if(!two)return null;m='calls a SHOW…';tpShow(s,p);return m}
+  if(k==='r'&&s.stake>=160)return null;if(k!=='r'&&k!=='c')return null;
+  if(k==='r')s.stake*=2;tpPay(s,p,s.stake);m=(k==='r'?'raises to ':'plays chaal ')+s.stake;s.acts++;s.cur=tpNxt(s,p);s.log=m;tpAdv(s);return m},
+ hold:s=>s.phase==='result'?4500:0,
+ advance(s){if(s.rnd>=5){const m=Math.max(...s.chips);s.winner=s.chips.indexOf(m)}else{s.rnd++;tpDeal(s)}},
+ bot(s,p){const two=s.alive.length===2,s0=s.S[p],q=Math.random(),st=s.stake;let a=s0[0]>=4?(q<.4&&st<160?'r':'c'):s0[0]===3?(q<.15&&st<160?'r':'c'):s0[0]===2?(st>=80&&q<.4?'p':'c'):((s0[1]>=12&&q<.7)||q<.3?'c':'p');
+  if(two&&q>.75-(st>=80?.3:0)&&s0[0]>=2)a='s';if(s.chips[p]<=0&&!two)a='c';return{a}},
+ view:(s,me,names)=>{s.names=names;return{n:s.n,names,cur:s.cur,phase:s.phase,chips:s.chips,alive:s.alive,pot:s.pot,stake:s.stake,round:s.rnd,hand:s.H[me],hname:tpName(s.S[me]),res:s.res,winner:s.winner,log:s.log,counts:s.chips}},
+ show(v,io){TABLE.me=v.seat;$('#info').textContent=`Round ${Math.min(v.round,5)}/5 · pretend chips`;$('#acts').style.minHeight='104px';$('#acts').dataset.mh=104;const rev=v.phase==='result'&&v.res;
+  fill('#seats',v.names.map((n,i)=>`<div class="seat ${v.cur===i&&!rev?'on':''}" style="${v.alive.includes(i)?'':'opacity:.4'}"><b>${esc(n)}</b><br><span class=chips>💰 ${v.chips[i]}</span><br>${v.alive.includes(i)?'':'packed'}${rev&&v.alive.includes(i)?(v.res.reveal.find(r=>r.p===i)||{}).name:''}</div>`));
+  fill('#center',`<div style="text-align:center;font-size:18px;width:100%">Pot <b class=chips>${v.pot}</b> · Stake per chaal <b>${v.stake}</b><br><span style="opacity:.85;font-size:14px">Your hand: <b>${v.hname}</b></span></div>`,rev?v.res.reveal.map(r=>{const gp=grp(v.names[r.p]+' – '+r.name,r.cards.map((c,i)=>{const e=C(c,{flip:1,cls:'sm'});if(i)e.style.marginLeft='-14px';return e}));gp.style.width='46%';gp.style.gap='0';return gp}):'');
+  fill('#hand',rev?[]:v.hand.map(c=>C(c,{cls:'big'})));
+  const mine=v.phase==='bet'&&v.cur===v.seat&&v.alive.includes(v.seat),two=v.alive.length===2,go=k=>()=>{fill('#acts');io.act({a:k})};
+  fill('#acts',mine?[btn('Pack (fold)',go('p'),1),btn(`Chaal ${v.stake}`,go('c')),v.stake<160?btn(`Raise → ${v.stake*2}`,go('r'),1):null,two?btn(`Show (${v.stake})`,go('s'),1):null]:'')},
+ prompt:v=>'Your move',
+ promptAll:v=>v.phase==='result'?v.log:v.cur===v.seat?'Your move':`${v.names[v.cur]}'s move`+(v.log?' · '+v.log:''),
+ overText:(v,seat)=>{const m=Math.max(...v.chips);return v.winner===seat?`You win with ${m} chips!`:`${v.names[v.winner]} wins with ${m} chips`}};
+
 /* ---------- 2. CRAZY EIGHTS ---------- */
 async function crazy8(){const g=begin('Crazy Eights');const N=3,names=['You','Meera','Karan'];
  let dk=deck52(),hands=[[],[],[]],pile=[],cur=0,suit;for(let i=0;i<7;i++)for(let p=0;p<N;p++)hands[p].push(dk.pop());
@@ -618,9 +708,9 @@ async function chorPolice(){const g=begin('Chor Police');const names=['You','Nit
 
 /* ---------- shared helpers for multi-seat games ---------- */
 const mkNames=(mode,k,nb)=>mode==='solo'?['You','Asha','Bunty','Chintu'].slice(0,nb):Array.from({length:k},(_,i)=>'Player '+(i+1));
-function modeMenu(title,desc,fn,nb=3){begin(title);
+function modeMenu(title,desc,fn,spec){begin(title);
  fill('#center',`<div style="text-align:center;max-width:460px;line-height:1.5"><h2 style="margin:4px">${title}</h2>${desc}</div>`);
- fill('#acts',btn('🤖 vs bots',()=>fn('solo')),btn('📱 Pass & play',()=>fill('#acts',[2,3,4].map(k=>btn(k+' players',()=>fn('pass',k)))),1))}
+ fill('#acts',btn('🤖 vs bots',()=>fn('solo')),btn('📱 Pass & play',()=>fill('#acts',[2,3,4].map(k=>btn(k+' players',()=>fn('pass',k)))),1),spec?btn('🌐 Online room',()=>ogOnline(spec),1):null)}
 const seatsBar=(names,extra)=>fill('#seats',names.map((nm,j)=>`<div class=seat><b>${esc(nm)}</b><br>${extra(j)}</div>`));
 const nbtn=(v,f)=>{const b=btn(v,f);b.className='cb';return b};
 
@@ -692,7 +782,7 @@ const GAMES=[
  ['🎨','Rang Rush','Original shedding game: 4 colour-shapes, stackable +2, ★+3, and a hand-Swap card.','bots · pass&play · online',rrMenu],
  ['8️⃣','Crazy Eights','Match suit or rank, 8s are wild. First empty hand wins.','bots · online',()=>ogMenu(C8,'Match suit or rank, 8s are wild. First empty hand wins. Play against bots, or open an online room for up to 4 friends.',crazy8)],
  ['🂡','Blackjack 21','Beat the dealer without busting. Hit, stand, double.','solo · chips',blackjack],
- ['🪙','Teen Patti','3-card showdown: pack, chaal, raise or show.','vs 3 bots · chips',teenPatti],
+ ['🪙','Teen Patti','3-card showdown: pack, chaal, raise or show.','bots · online · chips',()=>ogMenu(TP,'3-card showdown: pack, chaal, raise or show. Pretend chips only, nothing real. Play against bots, or open an online room (5 rounds, most chips wins).',teenPatti)],
  ['🐟','Go Fish','Ask for ranks, collect books of four.','bots · online',()=>ogMenu(GF,'Tap a card, then tap who to ask for that rank. Collect books of four. Play against bots, or open an online room for up to 4 friends.',goFish)],
  ['⚔️','War','Highest card wins; ties trigger a WAR.','vs bot',war],
  ['🧠','Memory Match','Flip and find all 12 pairs in the fewest moves.','solo · best score',memory],
@@ -700,9 +790,9 @@ const GAMES=[
  ['⚡','Snap!','Smack SNAP the instant two ranks match. Race the bot.','vs bot · reflex',snap],
  ['🤥','Bluff','Dump cards face-down, claim a rank, catch the liars.','bots · online',()=>ogMenu(BL,'Play 1–4 cards face-down and claim the next rank. Anyone can call your bluff. Empty your hand first. Play against bots, or open an online room for up to 4 friends.',bluff)],
  ['🦹','Chor Police','Traditional Indian game (Raja, Mantri, Sipahi, Chor) played with role cards.','bots · online · 5 rounds',()=>ogMenu(CP,'Traditional Indian game: Raja, Mantri, Sipahi and Chor role cards. The Mantri must find the Chor. Five rounds. Play against bots, or open an online room for up to 4 friends.',chorPolice)],
- ['🔨','Nilaam','Secret bids for 10 lots; the highest bid wins, ties carry over. Classic bidding duel.','bots · pass&play',()=>modeMenu('Nilaam','Each lot is shown, everyone secretly bids one of their numbers 1–10 (each used once). Highest bid wins the lot. A tie carries it over.',nilaam)],
- ['🥟','Chaat Stall','Original push-your-luck: draw snacks, serve before you repeat one!','bots · pass&play',()=>modeMenu('Chaat Stall','Draw snacks onto your plate. Serve to bank the points – but a repeated snack is a spicy bust and you lose the plate. 4 rounds.',chaat)],
- ['⚖️','Bhaar','Original: add cards to a shared load but never pass 33. Last one with lives wins.','bots · pass&play',()=>modeMenu('Bhaar','Play a card to add to the shared load. −6 lowers it, ⟲ resets it. If nothing fits under 33 you lose a life. Last player standing wins.',bhaar)],
+ ['🔨','Nilaam','Secret bids for 10 lots; the highest bid wins, ties carry over. Classic bidding duel.','bots · pass&play · online',()=>modeMenu('Nilaam','Each lot is shown, everyone secretly bids one of their numbers 1–10 (each used once). Highest bid wins the lot. A tie carries it over.',nilaam,NL)],
+ ['🥟','Chaat Stall','Original push-your-luck: draw snacks, serve before you repeat one!','bots · pass&play · online',()=>modeMenu('Chaat Stall','Draw snacks onto your plate. Serve to bank the points – but a repeated snack is a spicy bust and you lose the plate. 4 rounds.',chaat,CS)],
+ ['⚖️','Bhaar','Original: add cards to a shared load but never pass 33. Last one with lives wins.','bots · pass&play · online',()=>modeMenu('Bhaar','Play a card to add to the shared load. −6 lowers it, ⟲ resets it. If nothing fits under 33 you lose a life. Last player standing wins.',bhaar,BH)],
  ['🔺','Pyramid 13','Solitaire: clear the pyramid by pairing cards that add up to 13.','solo',pyramid]];
 const ART={'Rang Rush':['r:O:7','r:T:+2','r:W:wild'],'Crazy Eights':['s:8:1','s:8:0','s:8:2'],'Blackjack 21':['s:1:0','s:13:1'],'Teen Patti':['s:12:3','s:12:1','s:12:2'],'Go Fish':['s:7:2','s:7:1','b'],'War':['s:1:0','s:13:1'],'Memory Match':['b','s:12:2','b'],'Higher or Lower':['s:5:3','b'],'Snap!':['s:9:1','s:9:3'],'Bluff':['b','b','s:11:0'],'Chor Police':['e:👑','e:🦹'],'Nilaam':['r:O:10','e:🔨'],'Chaat Stall':['e:🥟','e:🌶️','e:🍋'],'Bhaar':['r:T:9','r:P:−6','r:T:8'],'Pyramid 13':['s:13:0','s:12:1','b']};
 function artEl(sp){const p=sp.split(':');if(p[0]==='s')return C({r:+p[1],s:+p[2]},{noanim:1});if(p[0]==='r')return R({c:p[1],v:p[2]},{noanim:1});if(p[0]==='b')return C(0,{down:1});if(p[0]==='e')return plainCard(`<i>${p[1]}</i>`)}
