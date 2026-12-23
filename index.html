@@ -77,6 +77,7 @@ button:disabled{opacity:.4}
 .card::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:.22;mix-blend-mode:multiply;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .2 0 0 0 .8 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 .card::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(120deg,#fff7 0%,transparent 35%,transparent 70%,#0002 100%);z-index:2}
 .card svg{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:inherit}
+.seat.out{opacity:.4;filter:grayscale(1)}
 .card.back,.card.rrback{background:#f7f1de}.card.rrface{background:#fff}
 .card.deal{animation:deal .5s cubic-bezier(.2,.85,.25,1) backwards;animation-delay:var(--d,0s)}
 @keyframes deal{from{transform:translate(var(--fx,0px),-160px) rotate(-18deg) scale(.6);opacity:0}}
@@ -155,19 +156,28 @@ function keyAnim(d,key,o){if(o.noanim)return;const k=DEALNO+'|'+key;if(!SEEN.has
 function C(c,o={}){const d=document.createElement('div');d.className='card';
  if(o.down){d.classList.add('back');d.innerHTML=BACK_STD}else{d.innerHTML=faceSVG(c);keyAnim(d,'s'+c.r+'_'+c.s,o);if(o.flip)d.classList.add('flipin')}
  if(o.cls)o.cls.split(' ').filter(Boolean).forEach(x=>d.classList.add(x));if(o.on){d.onclick=o.on;d.classList.add('click')}return d}
-const RRL={skip:'⊘',rev:'⇄','+2':'+2',swap:'⇅',wild:'★','+3':'+3'},SH={O:'●',T:'▲',P:'■',L:'◆',W:''};
-const RRC={O:['#b01818','url(#gO)'],T:['#123f94','url(#gT)'],P:['#b07a00','url(#gP)'],L:['#1d7a30','url(#gL)'],W:['#1b1722','url(#gW)']};
+const RRL={skip:'⊘',rev:'⇄','+2':'+2',swap:'⇅',wild:'★','+3':'+3','+4':'+4','+6':'+6','+10':'+10',skipall:'⊘⊘',dump:'⤓'},SH={O:'●',T:'▲',P:'■',L:'◆',W:''};
+const RRC={O:['#e5171f','#8e0a10','#ff5a52'],T:['#0b5ad9','#06308a','#4c9bff'],P:['#ffc400','#a87400','#ffe56a'],L:['#12a84a','#09662b','#58de86'],W:['#17121f','#000','#3a3050']};
+const RRD={'+2':2,'+3':3,'+4':4,'+6':6,'+10':10};
 function shapeSVG(c,x,y,z,col){return {O:`<circle cx="${x}" cy="${y}" r="${z}" fill="${col}"/>`,T:`<path d="M${x} ${y-z}L${x+z} ${y+z*.8}H${x-z}z" fill="${col}"/>`,P:`<rect x="${x-z*.85}" y="${y-z*.85}" width="${z*1.7}" height="${z*1.7}" rx="2" fill="${col}"/>`,L:`<path d="M${x} ${y-z*1.1}L${x+z} ${y}L${x} ${y+z*1.1}L${x-z} ${y}z" fill="${col}"/>`}[c]||''}
-function rrFace(c){const [dk,gr]=RRC[c.c],v=c.v,lab=RRL[v]||v;let med='';const cx=125,cy=175;
- const ico={skip:`<circle cx="125" cy="175" r="46" fill="none" stroke="${dk}" stroke-width="17"/><path d="M92 208L158 142" stroke="${dk}" stroke-width="17" stroke-linecap="round"/>`,
-  rev:`<g stroke="${dk}" stroke-width="16" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M74 152H172M142 122L174 152 142 182"/><path d="M176 200H78M108 170L76 200 108 230"/></g>`,
-  swap:`<g stroke="${dk}" stroke-width="16" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M96 224V126M68 154L96 124 124 154"/><path d="M154 122V222M126 192L154 222 182 192"/></g>`,
-  wild:`<g><path d="M125 175V110A65 65 0 0 1 190 175z" fill="#d62f2f"/><path d="M125 175H190A65 65 0 0 1 125 240z" fill="#2f9e44"/><path d="M125 175V240A65 65 0 0 1 60 175z" fill="#1d5fc4"/><path d="M125 175H60A65 65 0 0 1 125 110z" fill="#f2c21b"/><circle cx="125" cy="175" r="65" fill="none" stroke="#fff" stroke-width="6"/><circle cx="125" cy="175" r="15" fill="#fff"/></g>`};
- ico['+3']=ico.wild+`<text x="125" y="202" text-anchor="middle" font-size="72" font-weight="900" font-family="Trebuchet MS,Arial Black,system-ui,sans-serif" fill="#fff" stroke="#111" stroke-width="8" paint-order="stroke">+3</text>`;
- if(ico[v])med=ico[v];else{const big=lab.length>1?(lab.length>2?78:104):156;med=`<text x="125" y="${175+big*.36}" text-anchor="middle" font-size="${big}" font-weight="900" font-family="Trebuchet MS,Arial Black,system-ui,sans-serif" fill="${dk}">${lab}</text>`}
- let petals='';for(let i=0;i<12;i++){const a=i*30*Math.PI/180;petals+=`<circle cx="${cx+Math.cos(a)*78}" cy="${cy+Math.sin(a)*78}" r="22" fill="#fffaf0"/>`}
- const corner=(fl)=>`<g${fl?' transform="rotate(180 125 175)"':''}><text x="38" y="66" text-anchor="middle" font-size="${lab.length>2?26:lab.length>1?34:46}" font-weight="900" font-family="Trebuchet MS,Arial Black,system-ui,sans-serif" fill="#fff" stroke="#0006" stroke-width="3" paint-order="stroke">${lab}</text>${c.c!=='W'?shapeSVG(c.c,38,94,10,'#fff'):''}</g>`;
- return `<svg viewBox="0 0 250 350" preserveAspectRatio="none"><rect width="250" height="350" fill="#fff"/><rect x="12" y="12" width="226" height="326" rx="18" fill="${gr}"/><rect x="12" y="12" width="226" height="326" rx="18" fill="url(#rdots)"/>${petals}<circle cx="${cx}" cy="${cy}" r="90" fill="#fffaf0"/><circle cx="${cx}" cy="${cy}" r="82" fill="none" stroke="${dk}" stroke-opacity=".3" stroke-width="2" stroke-dasharray="2 6"/>${med}${c.c!=='W'?shapeSVG(c.c,125,258,11,dk):''}${corner(0)}${corner(1)}</svg>`}
+const RRFONT='Impact,Haettenschweiler,Arial Black,Trebuchet MS,system-ui,sans-serif';
+function rrFace(c){const [fl,dk,lt]=RRC[c.c],v=c.v,lab=RRL[v]||v,W=c.c==='W',cx=125,cy=175;
+ const ol=(inner,w)=>`<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#000" stroke-width="${w+14}">${inner}</g><g stroke="#fff" stroke-width="${w}">${inner}</g></g>`;
+ const txt=(t,y,sz)=>`<text x="127" y="${y+7}" text-anchor="middle" font-size="${sz}" font-family="${RRFONT}" fill="#000" fill-opacity=".45" stroke="#000" stroke-opacity=".45" stroke-width="16" stroke-linejoin="round">${t}</text><text x="125" y="${y}" text-anchor="middle" font-size="${sz}" font-weight="900" font-family="${RRFONT}" fill="#fff" stroke="#000" stroke-width="15" stroke-linejoin="round" paint-order="stroke">${t}</text>`;
+ const pin=(r=70)=>`<g stroke="#000" stroke-width="5" stroke-linejoin="round"><path d="M125 175V${175-r}A${r} ${r} 0 0 1 ${125+r} 175z" fill="#e5171f"/><path d="M125 175H${125+r}A${r} ${r} 0 0 1 125 ${175+r}z" fill="#12a84a"/><path d="M125 175V${175+r}A${r} ${r} 0 0 1 ${125-r} 175z" fill="#0b5ad9"/><path d="M125 175H${125-r}A${r} ${r} 0 0 1 125 ${175-r}z" fill="#ffc400"/></g><circle cx="125" cy="175" r="${r}" fill="none" stroke="#fff" stroke-width="7"/>`;
+ const ico={skip:ol(`<circle cx="125" cy="175" r="52"/><path d="M88 212L162 138"/>`,18),
+  rev:ol(`<path d="M68 148H176M144 114L178 148 144 182"/><path d="M182 204H74M106 170L72 204 106 238"/>`,17),
+  swap:ol(`<path d="M92 232V120M62 150L92 118 122 150"/><path d="M158 118V230M128 200L158 232 188 200"/>`,17),
+  skipall:ol(`<circle cx="125" cy="175" r="58"/><circle cx="125" cy="175" r="30"/><path d="M84 216L166 134"/>`,13),
+  dump:ol(`<path d="M125 110V200M92 170L125 204 158 170"/><path d="M80 236H170"/>`,18),
+  wild:pin()};
+ let med;if(ico[v])med=ico[v];else if(v[0]==='+'){const big=v.length>2?112:150;med=(W?pin():'')+txt(v,W?(v.length>2?212:225):175+big*.36,big*(W?.75:1))}else med=txt(lab,175+88*.36+30,190);
+ if(W&&v!=='wild'&&v[0]==='+')med=pin(88)+txt(v,v.length>2?205:220,v.length>2?84:104);
+ let rays='';for(let i=0;i<16;i++){const a1=i*22.5*Math.PI/180,a2=(i*22.5+11.25)*Math.PI/180,R=260;rays+=`<path d="M${cx} ${cy}L${(cx+Math.cos(a1)*R).toFixed(1)} ${(cy+Math.sin(a1)*R).toFixed(1)}L${(cx+Math.cos(a2)*R).toFixed(1)} ${(cy+Math.sin(a2)*R).toFixed(1)}z" fill="#fff" fill-opacity="${W?.07:.13}"/>`}
+ const sz=v==='skipall'?24:lab.length>2?25:lab.length>1?34:44;
+ const corner=fl2=>`<g${fl2?' transform="rotate(180 125 175)"':''}><text x="40" y="${58+(lab.length>1?0:6)}" text-anchor="middle" font-size="${sz}" font-weight="900" font-family="${RRFONT}" fill="#fff" stroke="#000" stroke-width="7" paint-order="stroke" stroke-linejoin="round">${W&&v==='wild'?'★':lab}</text>${!W?`<g stroke="#000" stroke-width="2.5">${shapeSVG(c.c,40,92,10,'#fff')}</g>`:''}</g>`;
+ const col=W?'#17121f':fl;
+ return `<svg viewBox="0 0 250 350" preserveAspectRatio="none"><rect width="250" height="350" fill="#fff"/><clipPath id="k${c.c}"><rect x="9" y="9" width="232" height="332" rx="22"/></clipPath><rect x="9" y="9" width="232" height="332" rx="22" fill="${col}"/><g clip-path="url(#k${c.c})"><radialGradient id="rg${c.c}" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="${W?'#3a3050':lt}" stop-opacity=".55"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient><rect width="250" height="350" fill="url(#rg${c.c})"/>${rays}<rect x="9" y="250" width="232" height="100" fill="#000" fill-opacity=".14"/></g><rect x="9" y="9" width="232" height="332" rx="22" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="3"/>${med}${corner(0)}${corner(1)}</svg>`}
 function R(c,o={}){const d=document.createElement('div');d.className='card';
  if(o.down){d.classList.add('rrback');d.innerHTML=BACK_RR}else{d.classList.add('rrface');d.innerHTML=rrFace(c);keyAnim(d,'r'+(c.id!=null?c.id:c.c+c.v),o)}
  if(o.cls)o.cls.split(' ').filter(Boolean).forEach(x=>d.classList.add(x));if(o.on){d.onclick=o.on;d.classList.add('click')}return d}
@@ -207,36 +217,42 @@ const launch=fn=>(async()=>{try{await fn()}catch(e){if(e!=='abort')console.error
 /* ---------- 1. RANG RUSH (original shedding game, 3 modes) ---------- */
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const RRN={O:'Red',T:'Blue',P:'Yellow',L:'Green'};
-function rrDeck(){const d=[];['O','T','P','L'].forEach(c=>{d.push({c,v:'0'});for(let n=1;n<=9;n++)d.push({c,v:''+n},{c,v:''+n});['skip','rev','+2'].forEach(v=>d.push({c,v},{c,v}));d.push({c,v:'swap'})});for(let i=0;i<4;i++)d.push({c:'W',v:'wild'},{c:'W',v:'+3'});shuffle(d);d.forEach((c,i)=>c.id=i);return d}
+function rrDeck(hard){const d=[];['O','T','P','L'].forEach(c=>{d.push({c,v:'0'});for(let n=1;n<=9;n++)d.push({c,v:''+n},{c,v:''+n});['skip','rev','+2'].forEach(v=>d.push({c,v},{c,v}));d.push({c,v:'swap'});if(hard){d.push({c,v:'+4'},{c,v:'+4'},{c,v:'skipall'},{c,v:'dump'})}});for(let i=0;i<4;i++)d.push({c:'W',v:'wild'},{c:'W',v:'+3'});if(hard){for(let i=0;i<3;i++)d.push({c:'W',v:'+6'});for(let i=0;i<2;i++)d.push({c:'W',v:'+10'})}shuffle(d);d.forEach((c,i)=>c.id=i);return d}
 const rrTop=s=>s.pile[s.pile.length-1];
-const rrNxt=(s,p,k=1)=>(((p+s.dir*k)%s.n)+s.n)%s.n;
-const rrCan=(x,c)=>{const t=x.top||rrTop(x);return x.pend>0?(c.v==='+2'||c.v==='+3'):(c.c==='W'||c.c===x.color||c.v===t.v)};
-function rrNew(n){const s={n,draw:rrDeck(),pile:[],hands:[],dir:1,cur:0,pend:0,color:'',log:'',winner:-1};
+const rrNxt=(s,p,k=1)=>{let q=p;for(let i=0;i<k;i++){let g=0;do{q=(((q+s.dir)%s.n)+s.n)%s.n}while(s.out&&s.out[q]&&++g<s.n)}return q};
+const RRLIM=25;
+const rrCan=(x,c)=>{const t=x.top||rrTop(x);return x.pend>0?!!RRD[c.v]:(c.c==='W'||c.c===x.color||c.v===t.v)};
+function rrNew(n,hard){const s={n,hard:!!hard,out:Array(n).fill(false),draw:rrDeck(hard),pile:[],hands:[],dir:1,cur:0,pend:0,color:'',log:'',winner:-1};
  for(let p=0;p<n;p++)s.hands.push([]);for(let i=0;i<7;i++)for(let p=0;p<n;p++)s.hands[p].push(s.draw.pop());
  let f;do{f=s.draw.pop();if(!/^\d$/.test(f.v)){s.draw.unshift(f);f=null}}while(!f);s.pile=[f];s.color=f.c;return s}
 function rrDrawN(s,p,n){for(let i=0;i<n;i++){if(s.draw.length<2&&s.pile.length>1){const t=s.pile.pop();s.draw=shuffle(s.pile.splice(0)).concat(s.draw);s.pile=[t]}if(s.draw.length)s.hands[p].push(s.draw.pop())}}
 function rrApply(s,p,a){if(s.winner>=0||p!==s.cur||!a)return null;
- if(a.draw){const n=s.pend||1;rrDrawN(s,p,n);s.pend=0;s.cur=rrNxt(s,p);return s.log=`drew ${n} card${n>1?'s':''}`}
+ if(a.draw){let n=s.pend||1;if(s.hard&&!s.pend){n=0;for(let i=0;i<40;i++){rrDrawN(s,p,1);n++;const h=s.hands[p];if(rrCan(s,h[h.length-1]))break}}else rrDrawN(s,p,n);s.pend=0;let m=`drew ${n} card${n>1?'s':''}`;
+  if(s.hard&&s.hands[p].length>=RRLIM){s.out[p]=true;s.draw.unshift(...shuffle(s.hands[p].splice(0)));m+=' and is KNOCKED OUT!';const alive=s.out.map((o,i)=>o?-1:i).filter(i=>i>=0);if(alive.length===1)s.winner=alive[0]}
+  s.cur=rrNxt(s,p);return s.log=m}
  const id=a.play&&typeof a.play==='object'?a.play.id:a.play;const i=s.hands[p].findIndex(c=>c.id===id);if(i<0)return null;const c=s.hands[p][i];if(!rrCan(s,c))return null;
  if(c.c==='W'&&!RRN[a.color])return null;
  s.hands[p].splice(i,1);s.pile.push(c);s.color=c.c==='W'?a.color:c.c;let step=1,m='played '+(RRL[c.v]||c.v);
- if(c.v==='skip')step=2;else if(c.v==='rev')s.dir=-s.dir;else if(c.v==='+2')s.pend+=2;else if(c.v==='+3')s.pend+=3;
+ if(c.v==='skip')step=2;else if(c.v==='rev'){s.dir=-s.dir;if(s.n-s.out.filter(Boolean).length===2)step=2}else if(RRD[c.v])s.pend+=RRD[c.v];
+ else if(c.v==='skipall')step=0;
+ else if(c.v==='dump'){const rest=s.hands[p].filter(x=>x.c===c.c);s.hands[p]=s.hands[p].filter(x=>x.c!==c.c);s.pile.splice(s.pile.length-1,0,...rest);m+=rest.length?` and dumped ${rest.length} more ${RRN[c.c]}`:''}
  else if(c.v==='swap'){const q=rrNxt(s,p);[s.hands[p],s.hands[q]]=[s.hands[q],s.hands[p]];m='swapped hands with seat '+(q+1)}
  if(!s.hands[p].length)s.winner=p;else if(s.hands[p].length===1)m+=' – LAST CARD!';
- s.cur=rrNxt(s,p,step);return s.log=m}
+ s.cur=step?rrNxt(s,p,step):p;return s.log=m}
 function rrBot(s,p){const pl=s.hands[p].filter(c=>rrCan(s,c));if(!pl.length)return{draw:1};const nx=rrNxt(s,p);
- const sc=c=>{if(s.pend)return c.v==='+2'?2:1;if(c.v==='swap')return s.hands[p].length>s.hands[nx].length+2?5:.5;if(c.v==='wild')return 1;if(c.v==='+3')return 1.5;if(isNaN(+c.v))return s.hands[nx].length<=3?4:3.4;return 3+(c.c===s.color?.5:0)+Math.random()};
+ const sc=c=>{if(s.pend)return 12-(RRD[c.v]||0);if(c.v==='dump')return 3+s.hands[p].filter(x=>x.c===c.c).length*.8;if(c.v==='skipall')return 3.6;if(RRD[c.v]&&c.c!=='W')return s.hands[nx].length<=3?4.5:2.6;if(c.v==='+6'||c.v==='+10')return s.hands[nx].length>=12?6:1.2;if(c.v==='swap')return s.hands[p].length>s.hands[nx].length+2?5:.5;if(c.v==='wild')return 1;if(c.v==='+3')return 1.5;if(isNaN(+c.v))return s.hands[nx].length<=3?4:3.4;return 3+(c.c===s.color?.5:0)+Math.random()};
  const c=pl.sort((a,b)=>sc(b)-sc(a))[0],cnt={};s.hands[p].forEach(x=>{if(x!==c&&x.c!=='W')cnt[x.c]=(cnt[x.c]||0)+1});
  return{play:c,color:Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||['O','T','P','L'][Math.random()*4|0]}}
-const rrView=(s,me,names)=>({n:s.n,names,cur:s.cur,dir:s.dir,pend:s.pend,color:s.color,top:rrTop(s),counts:s.hands.map(h=>h.length),hand:me==null?[]:s.hands[me],winner:s.winner,log:s.log,seat:me});
+const rrView=(s,me,names)=>({hard:s.hard,out:s.out,n:s.n,names,cur:s.cur,dir:s.dir,pend:s.pend,color:s.color,top:rrTop(s),counts:s.hands.map(h=>h.length),hand:me==null?[]:s.hands[me],winner:s.winner,log:s.log,seat:me});
 function rrShow(v,o={}){TABLE.me=o.row?null:v.seat;const mine=v.seat!=null&&v.cur===v.seat&&!o.hide&&!!o.onPlay;
- fill('#seats',v.names.map((n,i)=>`<div class="seat ${v.cur===i?'on':''}"><b>${esc(n)}</b><br>🂠 ${v.counts[i]}</div>`));
- fill('#center',R(0,{down:1,cls:'big',on:mine?o.onDraw:null}),R(v.top,{cls:'big'}),`<div style="text-align:center;width:104px;height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px"><div style="width:34px;height:34px;border-radius:50%;background:${CHEX[v.color]};box-shadow:0 0 0 3px #fff,0 4px 8px #0008"></div><b style="font-size:16px">${RRN[v.color]}</b><span style="font-size:22px;line-height:1">${v.dir>0?'↻':'↺'}</span><b style="color:#ffe27a;font-size:13px;height:18px">${v.pend?'Draw '+v.pend+'!':''}</b></div>`);
+ fill('#seats',v.names.map((n,i)=>`<div class="seat ${v.cur===i?'on':''} ${v.out&&v.out[i]?'out':''}"><b>${esc(n)}</b><br>🂠 ${v.counts[i]}${v.out&&v.out[i]?' · OUT':''}</div>`));
+ fill('#center',R(0,{down:1,cls:'big',on:mine?o.onDraw:null}),R(v.top,{cls:'big'}),`<div style="text-align:center;width:104px;height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px"><div style="width:34px;height:34px;border-radius:50%;background:${CHEX[v.color]};box-shadow:0 0 0 3px #fff,0 4px 8px #0008"></div><b style="font-size:16px">${RRN[v.color]}</b><span style="font-size:22px;line-height:1">${v.dir>0?'↻':'↺'}</span><b style="color:#ffe27a;font-size:13px;height:18px">${v.pend?'Draw '+v.pend+'!':v.hard?'25 cards = OUT':''}</b></div>`);
  fill('#hand',o.hide?[]:v.hand.slice().sort((a,b)=>(a.c+a.v).localeCompare(b.c+b.v)).map(c=>R(c,{cls:mine&&!rrCan(v,c)?'dim':'',on:mine&&rrCan(v,c)?()=>o.onPlay(c):null})))}
+let RRHARD=false;
 const CHEX={O:'#d62f2f',T:'#1d5fc4',P:'#f2c21b',L:'#2f9e44'};
 function rrColorBar(cb){fill('#acts',['O','T','P','L'].map(c=>{const b=btn(SH[c],()=>cb(c));b.className='cb';b.style.background=CHEX[c];b.style.color='#fff';return b}))}
-async function rrLocal(mode,k){const g=begin(mode==='solo'?'Rang Rush – vs bots':'Rang Rush – pass & play');
- const names=mode==='solo'?['You','Asha','Bunty','Chintu']:['Player 1','Player 2','Player 3','Player 4'].slice(0,k),s=rrNew(names.length),bot=p=>mode==='solo'&&p>0;
+async function rrLocal(mode,k){const g=begin((RRHARD?'Rang Rush HAVOC':'Rang Rush')+(mode==='solo'?' – vs bots':' – pass & play'));
+ const names=mode==='solo'?['You','Asha','Bunty','Chintu']:['Player 1','Player 2','Player 3','Player 4'].slice(0,k),s=rrNew(names.length,RRHARD),bot=p=>mode==='solo'&&p>0;
  const cb={onPlay:c=>act({play:c}),onDraw:()=>act({draw:1})};
  await launch(async()=>{for(;;){const p=s.cur,me=mode==='solo'?0:p;let a;
   if(bot(p)){rrShow(rrView(s,0,names));g.say(names[p]+' is thinking…');await g.sl(900);a=rrBot(s,p)}
@@ -244,11 +260,11 @@ async function rrLocal(mode,k){const g=begin(mode==='solo'?'Rang Rush – vs bot
    rrShow(rrView(s,me,names),Object.assign({row:mode==='pass'},cb));g.say(s.pend?`Stack a +2 / ★+3 or tap the pile to draw ${s.pend}`:`${names[p]}: match colour or symbol, or tap the pile to draw`);a=await waitH();
    if(a.play&&a.play.c==='W'){rrColorBar(c=>act(c));g.say('Pick the next colour');a.color=await waitH();fill('#acts')}}
   const m=rrApply(s,p,a);if(m==null)continue;g.say(`${names[p]} ${m}`);
-  if(s.winner>=0){rrShow(rrView(s,me,names),{row:mode==='pass'});over(`${bot(p)||mode==='pass'?names[p]:'You'} win${bot(p)||mode==='pass'?'s':''}!`,()=>rrLocal(mode,k));return}
+  if(s.winner>=0){rrShow(rrView(s,me,names),{row:mode==='pass'});{const w=s.winner,you=mode==='solo'&&w===0;over(`${you?'You':names[w]} win${you?'':'s'}!`,()=>rrLocal(mode,k));return}}
   if(mode==='pass')rrShow(rrView(s,me,names),{hide:1,row:1});else rrShow(rrView(s,0,names));await g.sl(450)}})}
 function rrMenu(){const g=begin('Rang Rush');
- fill('#center',`<div style="text-align:center;max-width:460px;line-height:1.5"><h2 style="margin:4px">Rang Rush</h2>Empty your hand first. Match colour or symbol. <b>⊘</b> skip, <b>⇄</b> reverse, <b>+2</b> stacks, <b>★</b> wild, <b>★+3</b> wild + draw 3 (stacks on +2), <b>⇅</b> swap hands with the next player.</div>`);
- fill('#acts',btn('🤖 vs 3 bots',()=>rrLocal('solo')),btn('📱 Pass & play (one device)',()=>{fill('#acts',[2,3,4].map(k=>btn(k+' players',()=>rrLocal('pass',k))))},1),btn('🌐 Online room',rrOnline,1))}
+ fill('#center',`<div style="text-align:center;max-width:470px;line-height:1.5"><h2 style="margin:4px">Rang Rush${RRHARD?' <span style="color:#ff5a52">HAVOC</span>':''}</h2>Empty your hand first. Match colour or symbol. <b>⊘</b> skip, <b>⇄</b> reverse, <b>+2</b> stacks, <b>★</b> wild, <b>★+3</b> wild + draw 3, <b>⇅</b> swap hands with the next player.${RRHARD?'<div style="margin-top:6px;color:#ffd0cc"><b>Havoc rules:</b> bigger draws (+4, ★+6, ★+10) all stack on each other. <b>⊘⊘</b> skips everyone, you go again. <b>⤓</b> dumps all your cards of its colour. No playable card? You keep drawing until you get one. Reach <b>25 cards and you are knocked out</b>; last player standing wins.</div>':''}</div>`);
+ fill('#acts',btn(RRHARD?'🔥 Mode: HAVOC (tap for Classic)':'🎴 Mode: Classic (tap for HAVOC)',()=>{RRHARD=!RRHARD;rrMenu()},1),btn('🤖 vs 3 bots',()=>rrLocal('solo')),btn('📱 Pass & play (one device)',()=>{fill('#acts',[2,3,4].map(k=>btn(k+' players',()=>rrLocal('pass',k))))},1),btn('🌐 Online room',rrOnline,1))}
 /* ---------- online transports (Supabase Realtime Broadcast, or Claude room inside claude.ai) ---------- */
 const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');
 const netKind=()=>{const c=window.PP_CONFIG||{};if(c.supabaseUrl&&c.supabaseKey)return'sb';if(window.claude&&claude.use)return'claude';return null};
@@ -302,7 +318,7 @@ async function rrOnline(){const g=begin('Rang Rush – online');
 function rrHost(g,host,code,myName){let started=false,ro=[];fill('#center','');
  const lob=()=>{if(started)return;fill('#center',`<div style="text-align:center;line-height:1.6"><div style="opacity:.8">Room code</div><div style="font-size:44px;letter-spacing:6px;font-weight:800;color:#ffe9a8">${code}</div><div>${[myName,...ro.map(r=>r.name)].map(esc).join(' · ')}</div></div>`);fill('#acts',btn('Start game (bots fill empty seats)',start));g.say('Share the code. Friends open the game, tap Online room → Join room.')};
  const start=async()=>{started=true;fill('#acts');const humans=await host.start();const names=[myName,...humans.map(h=>h.name)];const bots=['Asha','Bunty','Chintu'];while(names.length<4)names.push(bots[names.length-1-humans.length]);
-  const s=rrNew(4);let remote=null;const nh=1+humans.length,seatOf=id=>humans.findIndex(h=>h.id===id)+1;
+  const s=rrNew(4,RRHARD);let remote=null;const nh=1+humans.length,seatOf=id=>humans.findIndex(h=>h.id===id)+1;
   host.onAct((id,d)=>{const q=seatOf(id);d=d||{};if(d.sync){bc();return}if(q>0&&q===s.cur&&remote){const f=remote;remote=null;f({play:d.play,color:d.color,draw:d.draw})}});
   const bc=()=>humans.forEach((h,i)=>host.send(h.id,rrView(s,i+1,names)));const iv=setInterval(()=>{if(!g.alive()){clearInterval(iv);host.close();return}bc()},2500);
   const cb={onPlay:c=>act({play:c}),onDraw:()=>act({draw:1})};
@@ -311,7 +327,7 @@ function rrHost(g,host,code,myName){let started=false,ro=[];fill('#center','');
    else if(p===0){g.say(s.pend?`Stack or draw ${s.pend}`:'Your turn');a=await waitH();if(a.play&&a.play.c==='W'){rrColorBar(c=>act(c));a.color=await waitH();fill('#acts')}}
    else{g.say(names[p]+"'s turn");a=await Promise.race([new Promise(r=>{remote=r}),new Promise(r=>setTimeout(()=>r(null),60000))]);remote=null;if(!a){await g.sl(10);a=rrBot(s,p)}}
    const m=rrApply(s,p,a);if(m==null)continue;g.say(`${names[p]} ${m}`);
-   if(s.winner>=0){bc();rrShow(rrView(s,0,names));over(p===0?'You win!':names[p]+' wins!',rrMenu);setTimeout(()=>host.close(),4000);return}
+   if(s.winner>=0){bc();rrShow(rrView(s,0,names));over(s.winner===0?'You win!':names[s.winner]+' wins!',rrMenu);setTimeout(()=>host.close(),4000);return}
    await g.sl(450)}})};
  host.onRoster(r=>{ro=r;lob()});lob()}
 function rrClient(g,cl,code){let seat=null,done=false;g.say('In room '+code+'. Waiting for the host to start…');fill('#acts');
