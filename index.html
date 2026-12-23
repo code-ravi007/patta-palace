@@ -338,6 +338,125 @@ function rrClient(g,cl,code){let seat=null,done=false;g.say('In room '+code+'. W
   g.say(v.cur===seat?(v.pend?`Stack or draw ${v.pend}`:'Your turn'):`${v.names[v.cur]}'s turn`+(v.log?' · last: '+v.log:''));
   if(v.winner>=0&&!done){done=true;over(v.winner===seat?'You win!':v.names[v.winner]+' wins!',rrMenu);cl.close()}})}
 
+/* ---------- generic online layer for the other games (host-authoritative, same transports as Rang Rush) ---------- */
+function ogMenu(spec,desc,local){begin(spec.name);fill('#center',`<div style="text-align:center;max-width:470px;line-height:1.5"><h2 style="margin:4px">${spec.name}</h2>${desc}</div>`);
+ fill('#acts',btn('🤖 vs bots',local),btn('🌐 Online room (2–4 friends, bots fill seats)',()=>ogOnline(spec),1))}
+async function ogOnline(spec){const g=begin(spec.name+' – online');
+ if(!netKind()){fill('#center','<div style="text-align:center;max-width:420px;line-height:1.5">Online rooms are not switched on in this copy of the game yet.</div>');return}
+ fill('#center',`<div style="text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center">Your name <input id=nm maxlength=14 value="${esc(store.get('name','Player'))}" style="font:inherit;padding:8px;border-radius:8px;border:0;width:200px;text-align:center">Room code (4 letters) <input id=cd maxlength=4 placeholder="e.g. kqmz" style="font:inherit;padding:8px;border-radius:8px;border:0;width:120px;text-align:center;text-transform:lowercase"></div>`);
+ const code4=()=>Array.from({length:4},()=>'abcdefghjkmnpqrstuvwxyz'[Math.random()*23|0]).join('');
+ const go=async host=>{const name=($('#nm').value||'Player').replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,14)||'Player';store.set('name',name);const code=host?code4():($('#cd').value||'').trim().toLowerCase();if(!/^[a-z0-9]{3,6}$/.test(code)){g.say('Enter the 4-letter room code');return}
+  fill('#acts');g.say('Connecting…');try{if(host)ogHost(g,await netHost(code,name),code,name,spec);else ogClient(g,await netJoin(code,name),code,spec)}catch(e){g.say('Could not connect: '+(e&&e.message||e));fill('#acts',btn('Back',spec.menu,1))}};
+ fill('#acts',btn('Create room',()=>go(1)),btn('Join room',()=>go(0),1))}
+const ogPrompt=(spec,v)=>spec.promptAll?spec.promptAll(v):v.cur===v.seat?spec.prompt(v):`${v.names[v.cur]}'s turn`+(v.log?' · last: '+v.log:'');
+const ogOver=(spec,v,seat)=>spec.overText?spec.overText(v,seat):(v.winner===seat?'You win!':v.names[v.winner]+' wins!');
+function ogHost(g,host,code,myName,spec){let started=false,ro=[];fill('#center','');
+ const lob=()=>{if(started)return;fill('#center',`<div style="text-align:center;line-height:1.6"><div style="opacity:.8">Room code</div><div style="font-size:44px;letter-spacing:6px;font-weight:800;color:#ffe9a8">${code}</div><div>${[myName,...ro.map(r=>r.name)].map(esc).join(' · ')}</div></div>`);fill('#acts',btn('Start game (bots fill empty seats)',start));g.say('Share the code. Friends open the game, tap '+spec.name+' → Online room → Join room.')};
+ const start=async()=>{started=true;fill('#acts');const humans=await host.start();const names=[myName,...humans.map(h=>h.name)];const bots=['Asha','Bunty','Chintu'];while(names.length<spec.n)names.push(bots[names.length-1-humans.length]);
+  const s=spec.init(spec.n);let remote=null;const nh=1+humans.length,seatOf=id=>humans.findIndex(h=>h.id===id)+1;
+  const vw=i=>Object.assign(spec.view(s,i,names),{kind:spec.id,seat:i});
+  host.onAct((id,d)=>{const q=seatOf(id);d=d||{};if(d.sync){bc();return}if(q>0&&q===s.cur&&remote){const f=remote;remote=null;f(d)}});
+  const bc=()=>humans.forEach((h,i)=>host.send(h.id,vw(i+1)));const iv=setInterval(()=>{if(!g.alive()){clearInterval(iv);host.close();return}bc()},2500);
+  const io={act:a=>act(a)};
+  await launch(async()=>{for(;;){const p=s.cur;bc();const v0=vw(0);spec.show(v0,io);
+   if(s.winner>=0){over(ogOver(spec,v0,0),spec.menu);setTimeout(()=>host.close(),4000);return}
+   const hold=spec.hold&&spec.hold(s);if(hold){g.say(s.log);await g.sl(hold);spec.advance(s);continue}
+   let a;
+   if(p>=nh){g.say(names[p]+' is thinking…');await g.sl(900);a=spec.bot(s,p)}
+   else if(p===0){g.say(ogPrompt(spec,v0));a=await waitH()}
+   else{g.say(ogPrompt(spec,v0));a=await Promise.race([new Promise(r=>{remote=r}),new Promise(r=>setTimeout(r,60000,null))]);remote=null;if(!a){await g.sl(10);a=spec.bot(s,p)}}
+   const m=spec.apply(s,p,a);if(m==null)continue;g.say(`${names[p]} ${m}`);await g.sl(450)}})};
+ host.onRoster(r=>{ro=r;lob()});lob()}
+function ogClient(g,cl,code,spec){let seat=null,done=false;g.say('In room '+code+'. Waiting for the host to start…');fill('#acts');
+ cl.onRoster(n=>{if(seat==null)fill('#center',`<div style="text-align:center;line-height:1.6"><div style="opacity:.8">Room ${esc(code)}</div><div>${n.map(esc).join(' · ')}</div><div style="opacity:.7">Waiting for the host…</div></div>`)});
+ cl.onStart(i=>{seat=i.seat;fill('#center','')});
+ cl.onView(v=>{if(done||!v||v.kind!==spec.id||!Array.isArray(v.names))return;v.seat=seat;spec.show(v,{act:a=>cl.act(a)});g.say(v.winner>=0?'':ogPrompt(spec,v));
+  if(v.winner>=0&&!done){done=true;over(ogOver(spec,v,seat),spec.menu);cl.close()}})}
+const ogSeats=(v,extra)=>fill('#seats',v.names.map((n,i)=>`<div class="seat ${v.cur===i?'on':''}" id="s${i}"><b>${esc(n)}</b><br>🂠 ${v.counts[i]}${extra?extra(i):''}</div>`));
+const ogSuitBar=(io,mk)=>{fill('#acts',SU.map((s,i)=>{const b=btn(s,()=>{fill('#acts');io.act(mk(i))});b.className='cb';return b}))};
+
+/* ---- Crazy Eights engine ---- */
+const c8top=x=>x.top||x.pile[x.pile.length-1],c8can=(x,c)=>c.r===8||c.s===x.suit||c.r===c8top(x).r;
+function c8refill(s){if(!s.dk.length&&s.pile.length>1){const t=s.pile.pop();s.dk=shuffle(s.pile.splice(0));s.pile=[t]}}
+const C8={id:'c8',name:'Crazy Eights',title:'Crazy Eights',n:4,menu:()=>GAMES[1][4](),
+ init(n){const dk=deck52();dk.forEach((c,i)=>c.id=i);const s={n,dk,hands:[],pile:[],cur:0,suit:0,winner:-1,log:''};for(let p=0;p<n;p++)s.hands.push([]);for(let i=0;i<7;i++)for(let p=0;p<n;p++)s.hands[p].push(dk.pop());
+  let f;do{f=dk.pop();if(f.r===8){dk.unshift(f);f=null}}while(!f);s.pile=[f];s.suit=f.s;return s},
+ apply(s,p,a){if(s.winner>=0||p!==s.cur||!a)return null;c8refill(s);const h=s.hands[p],nx=(p+1)%s.n;
+  if(a.draw){if(h.some(c=>c8can(s,c)))return null;if(!s.dk.length){s.cur=nx;return s.log='passes'}h.push(s.dk.pop());return s.log='draws a card'}
+  const i=h.findIndex(c=>c.id===a.play);if(i<0)return null;const c=h[i];if(!c8can(s,c))return null;if(c.r===8&&!(a.suit>=0&&a.suit<4))return null;
+  h.splice(i,1);s.pile.push(c);s.suit=c.r===8?a.suit|0:c.s;if(!h.length)s.winner=p;else s.cur=nx;return s.log=`played ${RK[c.r-1]}${SU[c.s]}`+(c.r===8?` → ${SU[s.suit]}`:'')},
+ bot(s,p){const h=s.hands[p],pl=h.filter(c=>c8can(s,c));if(!pl.length)return{draw:1};const nn=pl.filter(c=>c.r!==8),c=(nn.length?nn:pl).sort((x,y)=>y.r-x.r)[0],cnt=[0,0,0,0];h.forEach(x=>{if(x!==c)cnt[x.s]++});return{play:c.id,suit:cnt.indexOf(Math.max(...cnt))}},
+ view:(s,me,names)=>({n:s.n,names,cur:s.cur,suit:s.suit,top:c8top(s),counts:s.hands.map(h=>h.length),hand:s.hands[me],winner:s.winner,log:s.log,dk:s.dk.length}),
+ show(v,io){TABLE.me=v.seat;const mine=v.cur===v.seat,can=c=>mine&&c8can(v,c),np=!v.hand.some(c=>c8can(v,c));ogSeats(v);
+  fill('#center',C(0,{down:1,cls:'big',on:mine&&np?()=>io.act({draw:1}):null}),C(v.top,{cls:'big'}),`<div>Suit: <b style="font-size:28px">${SU[v.suit]}</b></div>`);if(!mine)fill('#acts');
+  fill('#hand',v.hand.slice().sort((a,b)=>a.s-b.s||a.r-b.r).map(c=>C(c,{cls:mine&&!can(c)?'dim':'',on:()=>{if(!can(c))return;if(c.r===8){ogSuitBar(io,i=>({play:c.id,suit:i}));g_say('Choose a suit')}else io.act({play:c.id})}})))},
+ prompt:v=>v.hand.some(c=>c8can(v,c))?'Your turn: match suit or rank (8 is wild)':'No play – tap the deck to draw'};
+const g_say=t=>{const m=$('#msg');if(m)m.textContent=t};
+
+/* ---- Go Fish engine ---- */
+let gfSel=null;
+function gfBooks(s,p){const m={};s.hands[p].forEach(c=>m[c.r]=(m[c.r]||0)+1);for(const r in m)if(m[r]===4){s.hands[p]=s.hands[p].filter(c=>c.r!==+r);s.books[p]++;s.note=`${s.names0[p]} completed a book of ${RK[r-1]}s!`}}
+function gfAdv(s){for(let k=0;k<3*s.n+4;k++){const done=s.books.reduce((a,b)=>a+b)>=13||(!s.dk.length&&s.hands.filter(h=>h.length).length<=1);
+  if(done){const m=Math.max(...s.books);s.winner=s.books.indexOf(m);return}
+  const c=s.cur,tg=s.hands.some((h,i)=>i!==c&&h.length);if(s.hands[c].length&&tg)return;
+  if(s.dk.length){s.hands[c].push(s.dk.pop());gfBooks(s,c);if(!tg)s.cur=(c+1)%s.n}else s.cur=(c+1)%s.n}}
+const GF={id:'gf',name:'Go Fish',title:'Go Fish',n:4,menu:()=>GAMES[4][4](),
+ init(n){const dk=deck52();dk.forEach((c,i)=>c.id=i);const s={n,dk,hands:[],books:Array(n).fill(0),cur:0,winner:-1,log:'',names0:Array.from({length:n},(_,i)=>'Player '+(i+1))};for(let p=0;p<n;p++)s.hands.push([]);for(let i=0;i<7;i++)for(let p=0;p<n;p++)s.hands[p].push(dk.pop());for(let p=0;p<n;p++)gfBooks(s,p);gfAdv(s);return s},
+ apply(s,p,a){if(s.winner>=0||p!==s.cur||!a)return null;const t=a.ask,r=a.rank;if(!(t>=0&&t<s.n)||t===p||!s.hands[t].length||!s.hands[p].some(c=>c.r===r))return null;s.names0=s.names0Real||s.names0;
+  const got=s.hands[t].filter(c=>c.r===r);let m;
+  if(got.length){s.hands[t]=s.hands[t].filter(c=>c.r!==r);s.hands[p].push(...got);m=`took ${got.length} × ${RK[r-1]} from ${s.names0[t]}`;gfBooks(s,p)}
+  else{m=`asked ${s.names0[t]} for ${RK[r-1]}s – Go Fish!`;if(s.dk.length){const c=s.dk.pop();s.hands[p].push(c);if(c.r===r)m+=' Lucky draw, go again!';else s.cur=(p+1)%s.n;gfBooks(s,p)}else s.cur=(p+1)%s.n}
+  gfAdv(s);if(s.note){m+=' · '+s.note;s.note=''}return s.log=m},
+ bot(s,p){const h=s.hands[p],r=h[Math.random()*h.length|0].r,o=[...Array(s.n).keys()].filter(x=>x!==p&&s.hands[x].length);return{ask:o[Math.random()*o.length|0],rank:r}},
+ view:(s,me,names)=>{s.names0Real=names;s.names0=names;return{n:s.n,names,cur:s.cur,counts:s.hands.map(h=>h.length),books:s.books,hand:s.hands[me],winner:s.winner,log:s.log,dk:s.dk.length}},
+ show(v,io){TABLE.me=v.seat;const mine=v.cur===v.seat;if(!mine||!v.hand.some(c=>c.r===gfSel))gfSel=null;
+  fill('#seats',v.names.map((n,i)=>`<div class="seat ${v.cur===i?'on':''} ${mine&&gfSel!=null&&i!==v.seat&&v.counts[i]?'pick':''}" id="s${i}"><b>${esc(n)}</b><br>🂠 ${v.counts[i]} · 📚 ${v.books[i]}</div>`));
+  document.querySelectorAll('#seats .pick').forEach(e=>e.onclick=()=>{const r=gfSel;gfSel=null;io.act({ask:+e.id.slice(1),rank:r})});
+  fill('#center',C(0,{down:1,cls:'big'}),`<div>Deck: ${v.dk}</div>`);
+  fill('#hand',v.hand.slice().sort((a,b)=>a.r-b.r).map(c=>C(c,{cls:gfSel===c.r?'sel':'',on:()=>{if(v.cur===v.seat){gfSel=c.r;GF.show(v,io);g_say(`Ask who for ${RK[c.r-1]}s? Tap an opponent.`)}}})))},
+ prompt:v=>'Your turn: tap a card to ask for that rank, then tap an opponent',
+ overText:(v,seat)=>{const m=Math.max(...v.books);return v.winner===seat?`You win with ${m} books!`:`${v.names[v.winner]} wins with ${m} books`}};
+
+/* ---- Bluff engine ---- */
+let blSel=new Set();
+const BL={id:'bl',name:'Bluff!',title:'Bluff!',n:4,menu:()=>GAMES[9][4](),
+ init(n){const d=deck52();d.forEach((c,i)=>c.id=i);const H=Array.from({length:n},()=>[]);d.forEach((c,i)=>H[i%n].push(c));return{n,hands:H,pile:[],need:1,cur:0,phase:'play',lastBy:0,last:[],reveal:null,winner:-1,log:''}},
+ apply(s,p,a){if(s.winner>=0||p!==s.cur||!a)return null;const nx=q=>(q+1)%s.n;
+  if(s.phase==='play'){const ids=Array.isArray(a.play)?a.play.slice(0,4):null;if(!ids||!ids.length)return null;const cs=ids.map(id=>s.hands[p].find(c=>c.id===id));if(cs.some(c=>!c)||new Set(ids).size!==ids.length)return null;
+   s.hands[p]=s.hands[p].filter(c=>!ids.includes(c.id));s.pile.push(...cs);s.last=cs;s.lastBy=p;s.reveal=null;s.phase='call';s.cur=nx(p);return s.log=`played ${cs.length} × ${RK[s.need-1]}`}
+  const by=s.lastBy;
+  if(a.call){const truth=s.last.every(c=>c.r===s.need),loser=truth?p:by;s.reveal={cards:s.last,truth,caller:p,loser};s.hands[loser].push(...s.pile);const n=s.pile.length;s.pile=[];s.log=`called BLUFF! ${truth?'It was TRUE…':'Caught lying!'} ${loser===p?'Caller':'Liar'} takes ${n} cards`;s.phase='play';s.last=[];
+   if(!s.hands[by].length){s.winner=by;return s.log}s.need=s.need%13+1;s.cur=nx(by);return s.log}
+  if(a.pass){const q=nx(p);if(q===by){if(!s.hands[by].length){s.winner=by;return s.log='let it go'}s.phase='play';s.need=s.need%13+1;s.cur=nx(by);s.last=[];return s.log='let it go'}s.cur=q;return s.log='lets it pass'}return null},
+ bot(s,p){if(s.phase==='play'){const t=s.hands[p].filter(c=>c.r===s.need);let cs;if(t.length)cs=t;else cs=s.hands[p].slice().sort(()=>Math.random()-.5).slice(0,Math.random()<.7?1:2);return{play:cs.map(c=>c.id)}}
+  const own=s.hands[p].filter(c=>c.r===s.need).length,pr=s.last.length+own>4?1:!s.hands[s.lastBy].length?.85:.1+.1*(s.last.length-1);return Math.random()<pr?{call:1}:{pass:1}},
+ view:(s,me,names)=>({n:s.n,names,cur:s.cur,phase:s.phase,need:s.need,pileN:s.pile.length,lastBy:s.lastBy,lastN:s.last.length,reveal:s.reveal,counts:s.hands.map(h=>h.length),hand:s.hands[me],winner:s.winner,log:s.log}),
+ show(v,io){TABLE.me=v.seat;const mine=v.cur===v.seat;if(!(mine&&v.phase==='play'))blSel.clear();else[...blSel].forEach(id=>{if(!v.hand.some(c=>c.id===id))blSel.delete(id)});
+  ogSeats(v);fill('#center',v.pileN?C(0,{down:1,cls:'big'}):'',`<div style="text-align:center">Pile: <b>${v.pileN}</b><br>Next rank: <b style="font-size:26px">${RK[v.need-1]}</b></div>`,v.reveal?v.reveal.cards.map(c=>C(c)):'');
+  const bar=()=>{if(mine&&v.phase==='play')fill('#acts',blSel.size?btn(`Play ${blSel.size} card${blSel.size===1?'':'s'} as ${RK[v.need-1]}${blSel.size===1?'':'s'}`,()=>{const ids=[...blSel];blSel.clear();fill('#acts');io.act({play:ids})}):Object.assign(btn('Tap cards to select',()=>{},1),{disabled:true}));
+   else if(mine)fill('#acts',btn('🚨 Call Bluff!',()=>{fill('#acts');io.act({call:1})}),btn('Let it go',()=>{fill('#acts');io.act({pass:1})},1));else fill('#acts')};
+  const hand=()=>fill('#hand',v.hand.slice().sort((a,b)=>a.r-b.r).map(c=>C(c,{cls:blSel.has(c.id)?'sel':'',on:()=>{if(!(mine&&v.phase==='play'))return;blSel.has(c.id)?blSel.delete(c.id):blSel.size<4&&blSel.add(c.id);hand();bar()}})));hand();bar()},
+ prompt:v=>v.phase==='play'?`Your turn: select 1–4 cards and say they're ${RK[v.need-1]}s (lie if you must!)`:`${v.names[v.lastBy]} played ${v.lastN} × ${RK[v.need-1]}. Call it?`};
+
+/* ---- Chor Police engine (traditional Raja Mantri Chor Sipahi) ---- */
+const CPRL=[{n:'Raja',p:1000,e:'👑',c:'#c9a227'},{n:'Mantri',p:800,e:'🧭',c:'#3b7dd8'},{n:'Sipahi',p:500,e:'🛡️',c:'#2e9d57'},{n:'Chor',p:0,e:'🦹',c:'#9a2a2a'}];
+const cpWho=(s,r)=>s.roles.indexOf(r);
+function cpRound(s){s.roles=shuffle([0,1,2,3]);s.phase='play';s.cur=cpWho(s,1);s.res=null}
+const CP={id:'cp',name:'Chor Police',title:'Chor Police',n:4,menu:()=>GAMES[10][4](),
+ init(n){const s={n,scores:[0,0,0,0],round:1,winner:-1,log:''};cpRound(s);return s},
+ apply(s,p,a){if(s.phase!=='play'||p!==s.cur||!a)return null;const q=a.guess;if(!(q>=0&&q<4)||q===p||q===cpWho(s,0))return null;const ok=s.roles[q]===3;
+  s.roles.forEach((r,i)=>{s.scores[i]+=r===1?(ok?800:0):r===3?(ok?0:800):CPRL[r].p});s.phase='result';s.res={guess:q,ok};const m=`(Mantri) pointed at ${s.names[q]} → ${ok?'Correct!':'WRONG – the Chor escapes with the Mantri\'s points!'}`;s.log=s.names[p]+' '+m;return m},
+ bot(s,p){const pool=[0,1,2,3].filter(i=>i!==p&&i!==cpWho(s,0));return{guess:pool[Math.random()*pool.length|0]}},
+ hold:s=>s.phase==='result'?4200:0,
+ advance(s){if(s.round>=5){const m=Math.max(...s.scores);s.winner=s.scores.indexOf(m)}else{s.round++;cpRound(s)}},
+ view:(s,me,names)=>{s.names=names;return{n:s.n,names,cur:s.cur,round:s.round,phase:s.phase,scores:s.scores,roles:s.roles.map((r,i)=>i===me||r===0||s.phase==='result'?r:-1),res:s.res,winner:s.winner,log:s.log,counts:s.scores}},
+ show(v,io){TABLE.me=v.seat;$('#info').textContent=`Round ${v.round}/5`;fill('#seats',v.names.map((n,i)=>`<div class="seat ${v.cur===i&&v.phase==='play'?'on':''}"><b>${esc(n)}</b><br>${v.scores[i]} pts</div>`));
+  fill('#center',v.roles.map((r,i)=>{const w=document.createElement('div');w.className='row';w.style.cssText='flex-direction:column';let d;if(r<0)d=C(0,{down:1,cls:'big'});else{const R_=CPRL[r];d=plainCard(`<i>${R_.e}</i><b>${R_.n}</b>`,{cls:'big'});d.style.background=`linear-gradient(150deg,${R_.c},#000a)`;d.style.color='#fff'}w.append(d,Object.assign(document.createElement('div'),{textContent:v.names[i]+(i===v.seat?' (you)':'')}));return w}));
+  fill('#hand');const mine=v.phase==='play'&&v.cur===v.seat;const raja=v.roles.findIndex(r=>r===0);
+  fill('#acts',mine?[0,1,2,3].filter(i=>i!==v.seat&&i!==raja).map(i=>btn(v.names[i],()=>{fill('#acts');io.act({guess:i})})):'')},
+ prompt:v=>'You are the Mantri! The Raja orders you to find the Chor. Who is it?',promptAll:v=>v.phase==='result'?v.log:v.cur===v.seat?CP.prompt(v):`${v.names[v.cur]} (Mantri) must find the Chor…`,
+ overText:(v,seat)=>{const m=Math.max(...v.scores);return v.winner===seat?`You win with ${m}!`:`${v.names[v.winner]} wins with ${m}`}};
+
 /* ---------- 2. CRAZY EIGHTS ---------- */
 async function crazy8(){const g=begin('Crazy Eights');const N=3,names=['You','Meera','Karan'];
  let dk=deck52(),hands=[[],[],[]],pile=[],cur=0,suit;for(let i=0;i<7;i++)for(let p=0;p<N;p++)hands[p].push(dk.pop());
@@ -571,16 +690,16 @@ async function pyramid(){const g=begin('Pyramid 13');const dk=deck52(),py=[];for
 /* ---------- MENU ---------- */
 const GAMES=[
  ['🎨','Rang Rush','Original shedding game: 4 colour-shapes, stackable +2, ★+3, and a hand-Swap card.','bots · pass&play · online',rrMenu],
- ['8️⃣','Crazy Eights','Match suit or rank, 8s are wild. First empty hand wins.','vs 2 bots',crazy8],
+ ['8️⃣','Crazy Eights','Match suit or rank, 8s are wild. First empty hand wins.','bots · online',()=>ogMenu(C8,'Match suit or rank, 8s are wild. First empty hand wins. Play against bots, or open an online room for up to 4 friends.',crazy8)],
  ['🂡','Blackjack 21','Beat the dealer without busting. Hit, stand, double.','solo · chips',blackjack],
  ['🪙','Teen Patti','3-card showdown: pack, chaal, raise or show.','vs 3 bots · chips',teenPatti],
- ['🐟','Go Fish','Ask for ranks, collect books of four.','vs 2 bots',goFish],
+ ['🐟','Go Fish','Ask for ranks, collect books of four.','bots · online',()=>ogMenu(GF,'Tap a card, then tap who to ask for that rank. Collect books of four. Play against bots, or open an online room for up to 4 friends.',goFish)],
  ['⚔️','War','Highest card wins; ties trigger a WAR.','vs bot',war],
  ['🧠','Memory Match','Flip and find all 12 pairs in the fewest moves.','solo · best score',memory],
  ['📈','Higher or Lower','Guess the next card. Build the longest streak.','solo · streak',hilo],
  ['⚡','Snap!','Smack SNAP the instant two ranks match. Race the bot.','vs bot · reflex',snap],
- ['🤥','Bluff','Dump cards face-down, claim a rank, catch the liars.','vs 3 bots',bluff],
- ['🦹','Chor Police','Traditional Indian game (Raja, Mantri, Sipahi, Chor) played with role cards.','vs 3 bots · 5 rounds',chorPolice],
+ ['🤥','Bluff','Dump cards face-down, claim a rank, catch the liars.','bots · online',()=>ogMenu(BL,'Play 1–4 cards face-down and claim the next rank. Anyone can call your bluff. Empty your hand first. Play against bots, or open an online room for up to 4 friends.',bluff)],
+ ['🦹','Chor Police','Traditional Indian game (Raja, Mantri, Sipahi, Chor) played with role cards.','bots · online · 5 rounds',()=>ogMenu(CP,'Traditional Indian game: Raja, Mantri, Sipahi and Chor role cards. The Mantri must find the Chor. Five rounds. Play against bots, or open an online room for up to 4 friends.',chorPolice)],
  ['🔨','Nilaam','Secret bids for 10 lots; the highest bid wins, ties carry over. Classic bidding duel.','bots · pass&play',()=>modeMenu('Nilaam','Each lot is shown, everyone secretly bids one of their numbers 1–10 (each used once). Highest bid wins the lot. A tie carries it over.',nilaam)],
  ['🥟','Chaat Stall','Original push-your-luck: draw snacks, serve before you repeat one!','bots · pass&play',()=>modeMenu('Chaat Stall','Draw snacks onto your plate. Serve to bank the points – but a repeated snack is a spicy bust and you lose the plate. 4 rounds.',chaat)],
  ['⚖️','Bhaar','Original: add cards to a shared load but never pass 33. Last one with lives wins.','bots · pass&play',()=>modeMenu('Bhaar','Play a card to add to the shared load. −6 lowers it, ⟲ resets it. If nothing fits under 33 you lose a life. Last player standing wins.',bhaar)],
